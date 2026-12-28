@@ -44,7 +44,7 @@ export class SimpleDictData {
       // 预置的明文 DB 必须复制到该目录，getRdbStore 才能读到数据。
       const rdbDir = context.databaseDir + '/rdb'
       try {
-        fileIo.mkdirSync(rdbDir)
+        await fileIo.mkdir(rdbDir)
       } catch (_e) {
         // 目录已存在
       }
@@ -52,7 +52,7 @@ export class SimpleDictData {
 
       // 若已存在且非空(>64KB)则跳过；空壳(仅 schema, 4KB)则覆盖
       try {
-        const st = fileIo.statSync(targetPath)
+        const st: fileIo.Stat = await fileIo.stat(targetPath)
         if (st.size > 65536) {
           return
         }
@@ -65,14 +65,17 @@ export class SimpleDictData {
       // 清理可能存在的空壳 DB 及其 WAL/SHM，避免 relationalStore 打开旧空库
       for (const suffix of ['', '-wal', '-shm', '-dwr', '-compare']) {
         try {
-          fileIo.unlinkSync(targetPath + suffix)
+          await fileIo.unlink(targetPath + suffix)
         } catch (_e) {
         }
       }
-      const target = fileIo.openSync(targetPath,
+      const target: fileIo.File = await fileIo.open(targetPath,
         fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY)
-      fileIo.writeSync(target.fd, rawData.buffer as ArrayBuffer)
-      fileIo.closeSync(target.fd)
+      try {
+        await fileIo.write(target.fd, rawData.buffer as ArrayBuffer)
+      } finally {
+        await fileIo.close(target.fd)
+      }
       console.info('Copied plain dict DB from rawfile to rdb dir')
     } catch (_e) {
       console.info('No plain dict DB in rawfile, will use empty DB')
